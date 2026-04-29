@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Compilador · Días → Segundos</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<style>
+:root {
+  --bg: #080a0f;
+  --s1: #0f1117;
+  --s2: #161922;
+  --border: #1e2333;
+  --cyan: #00e5ff;
+  --orange: #ff6b35;
+  --purple: #7c3aed;
+  --green: #10b981;
+  --yellow: #f59e0b;
+  --pink: #ec4899;
+  --red: #ef4444;
+  --text: #e2e8f0;
+  --muted: #4a5568;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;min-height:100vh}
+body::before{content:'';position:fixed;inset:0;
+  background-image:linear-gradient(rgba(0,229,255,.025) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(0,229,255,.025) 1px,transparent 1px);
+  background-size:44px 44px;pointer-events:none;z-index:0}
+
+.wrap{max-width:1440px;margin:0 auto;padding:1.5rem;position:relative;z-index:1}
+
+/* ── HEADER ── */
+header{text-align:center;margin-bottom:2rem}
+.pill{display:inline-block;background:linear-gradient(135deg,var(--purple),var(--cyan));
+  color:#000;font-family:'JetBrains Mono',monospace;font-size:.6rem;font-weight:700;
+  padding:.2rem .8rem;border-radius:2px;letter-spacing:.15em;text-transform:uppercase;margin-bottom:.75rem}
+h1{font-size:clamp(1.8rem,4vw,3rem);font-weight:800;
+  background:linear-gradient(135deg,#fff 30%,var(--cyan));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;line-height:1.1}
+.sub{color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:.78rem;margin-top:.3rem}
+
+/* ── EDITOR ── */
+.editor-row{display:grid;grid-template-columns:1fr auto;gap:1rem;margin-bottom:1rem;align-items:start}
+.editor-box{background:var(--s1);border:1px solid var(--border);border-radius:8px;overflow:hidden;
+  box-shadow:0 0 30px rgba(0,229,255,.07)}
+.editor-bar{display:flex;align-items:center;gap:.6rem;padding:.65rem 1rem;
+  background:var(--s2);border-bottom:1px solid var(--border)}
+.dot{width:9px;height:9px;border-radius:50%}
+.dr{background:#ef4444}.dy{background:#f59e0b}.dg{background:#22c55e}
+.editor-label{font-family:'JetBrains Mono',monospace;font-size:.7rem;color:var(--muted);margin-left:auto}
+textarea{width:100%;min-height:160px;background:transparent;border:none;outline:none;
+  padding:1rem 1.2rem;color:var(--cyan);font-family:'JetBrains Mono',monospace;
+  font-size:.875rem;line-height:1.9;resize:vertical;caret-color:var(--cyan)}
+textarea::placeholder{color:#1e2a3a}
+
+.btn{background:linear-gradient(135deg,var(--purple),var(--cyan));border:none;color:#000;
+  font-family:'Syne',sans-serif;font-weight:700;font-size:.875rem;padding:1rem 1.6rem;
+  border-radius:8px;cursor:pointer;min-width:130px;transition:all .2s;white-space:nowrap}
+.btn:hover{transform:translateY(-2px);box-shadow:0 8px 28px rgba(0,229,255,.25)}
+.btn:active{transform:none}
+
+/* examples */
+.exrow{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.5rem;align-items:center}
+.exlabel{font-family:'JetBrains Mono',monospace;font-size:.7rem;color:var(--muted)}
+.ex{background:var(--s2);border:1px solid var(--border);color:var(--muted);
+  font-family:'JetBrains Mono',monospace;font-size:.7rem;padding:.35rem .8rem;
+  border-radius:4px;cursor:pointer;transition:all .15s}
+.ex:hover{border-color:var(--cyan);color:var(--cyan)}
+
+/* ── PHASES GRID ── */
+.phases{display:grid;grid-template-columns:repeat(4,1fr);gap:.875rem;margin-bottom:.875rem}
+@media(max-width:900px){.phases{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:500px){.phases{grid-template-columns:1fr}}
+
+.card{background:var(--s1);border:1px solid var(--border);border-radius:8px;overflow:hidden;
+  animation:up .35s ease both}
+@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.card:nth-child(1){animation-delay:.04s}
+.card:nth-child(2){animation-delay:.08s}
+.card:nth-child(3){animation-delay:.12s}
+.card:nth-child(4){animation-delay:.16s}
+
+.card-head{display:flex;align-items:center;gap:.6rem;padding:.75rem 1rem;
+  background:var(--s2);border-bottom:1px solid var(--border)}
+.icon{width:30px;height:30px;border-radius:6px;display:flex;align-items:center;
+  justify-content:center;font-size:.95rem;flex-shrink:0}
+.card-name{font-weight:600;font-size:.82rem}
+.badge{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:.65rem;
+  background:var(--s1);padding:.12rem .5rem;border-radius:20px;color:var(--muted)}
+
+.card-body{padding:.875rem;max-height:300px;overflow-y:auto}
+.card-body::-webkit-scrollbar{width:3px}
+.card-body::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+/* token chips */
+.tok-grid{display:flex;flex-wrap:wrap;gap:.35rem}
+.chip{display:flex;flex-direction:column;background:var(--s2);border:1px solid var(--border);
+  border-radius:5px;padding:.3rem .55rem;font-family:'JetBrains Mono',monospace;min-width:52px}
+.chip .v{font-size:.78rem;color:var(--text);font-weight:600}
+.chip .t{font-size:.6rem;color:var(--muted);margin-top:1px}
+.tNUMBER{border-color:rgba(245,158,11,.5)}
+.tIDENTIFIER{border-color:rgba(0,229,255,.4)}
+.tKEYWORD{border-color:rgba(124,58,237,.6)}
+.tASSIGN{border-color:rgba(239,68,68,.4)}
+.tPLUS,.tMINUS,.tMULTIPLY,.tDIVIDE{border-color:rgba(16,185,129,.4)}
+
+/* errors / ok */
+.errs{display:flex;flex-direction:column;gap:.35rem;margin-bottom:.6rem}
+.err{background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2);
+  border-radius:5px;padding:.45rem .7rem;font-family:'JetBrains Mono',monospace;
+  font-size:.72rem;color:#fca5a5}
+.ok{display:flex;align-items:center;gap:.4rem;color:#22c55e;
+  font-family:'JetBrains Mono',monospace;font-size:.76rem;padding:.3rem 0}
+
+/* symbol table */
+.stab{width:100%;border-collapse:collapse;font-family:'JetBrains Mono',monospace;font-size:.74rem}
+.stab th{text-align:left;color:var(--muted);font-size:.62rem;text-transform:uppercase;
+  letter-spacing:.08em;padding:.35rem .4rem;border-bottom:1px solid var(--border)}
+.stab td{padding:.4rem .4rem;border-bottom:1px solid rgba(30,35,51,.6)}
+
+/* syntax tree summary */
+.syn-item{font-family:'JetBrains Mono',monospace;font-size:.7rem;color:var(--muted);
+  padding:.28rem .5rem;border-left:2px solid var(--purple);margin-bottom:.28rem}
+
+/* TAC */
+.tac-list{display:flex;flex-direction:column;gap:.3rem}
+.tac-row{display:flex;align-items:center;gap:.4rem;font-family:'JetBrains Mono',monospace;
+  font-size:.76rem;padding:.4rem .6rem;background:var(--s2);border-radius:4px;
+  border-left:3px solid transparent}
+.tac-row.fold{border-left-color:var(--yellow)}
+.tac-row.dead{border-left-color:var(--red);opacity:.5}
+.tac-r{color:var(--cyan);min-width:40px}
+.tac-eq{color:var(--muted);min-width:12px}
+.tac-a{color:var(--text)}
+.tac-op{color:var(--green);min-width:14px;text-align:center}
+.tac-note{margin-left:auto;font-size:.6rem;color:var(--yellow)}
+
+/* divider */
+.div{text-align:center;font-family:'JetBrains Mono',monospace;font-size:.65rem;
+  color:var(--muted);margin:.6rem 0;letter-spacing:.05em}
+
+/* ── TREE CARD ── */
+.tree-card{background:var(--s1);border:1px solid var(--border);border-radius:8px;
+  overflow:hidden;animation:up .4s ease .2s both}
+.tree-head{display:flex;align-items:center;gap:.6rem;padding:.75rem 1rem;
+  background:var(--s2);border-bottom:1px solid var(--border)}
+#tree-svg{width:100%;height:500px;background:var(--bg);display:block}
+.legend{display:flex;gap:1rem;flex-wrap:wrap;padding:.65rem 1rem;
+  border-top:1px solid var(--border);font-family:'JetBrains Mono',monospace;
+  font-size:.65rem;color:var(--muted)}
+.leg{display:flex;align-items:center;gap:.35rem}
+.leg-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+
+/* tooltip */
+#tip{position:fixed;background:var(--s2);border:1px solid var(--border);
+  padding:.5rem .75rem;border-radius:6px;font-family:'JetBrains Mono',monospace;
+  font-size:.7rem;color:var(--text);pointer-events:none;z-index:999;
+  opacity:0;transition:opacity .12s;line-height:1.6}
+
+/* empty */
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:4rem 2rem;color:var(--muted);gap:1rem;text-align:center}
+.empty-icon{font-size:2.5rem;opacity:.3}
+.empty p{font-family:'JetBrains Mono',monospace;font-size:.78rem}
+
+/* NODE COLORS */
+/* used in JS too via NODE_COLORS constant */
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="pill">Compilador · Go + D3</div>
+  <h1>Días → Segundos</h1>
+  <p class="sub">Léxico · Sintáctico · Semántico · TAC · Árbol AST</p>
+</header>
+
+<!-- EDITOR -->
+<div class="editor-row">
+  <div class="editor-box">
+    <div class="editor-bar">
+      <span class="dot dr"></span><span class="dot dy"></span><span class="dot dg"></span>
+      <span class="editor-label">source.days — Ctrl+Enter para compilar</span>
+    </div>
+    <textarea id="src" placeholder="// Escribe aquí&#10;days = 5&#10;seconds = convert(days)&#10;result = seconds"></textarea>
+  </div>
+  <button class="btn" id="btnC" onclick="compile()">⚡ Compilar</button>
+</div>
+
+<div class="exrow">
+  <span class="exlabel">Ejemplos:</span>
+  <button class="ex" onclick="ex(0)">Básico</button>
+  <button class="ex" onclick="ex(1)">Con expresión</button>
+  <button class="ex" onclick="ex(2)">Constant folding</button>
+  <button class="ex" onclick="ex(3)">Complejo</button>
+</div>
+
+<!-- OUTPUT -->
+<div id="out" style="display:none">
+  <div class="phases">
+
+    <!-- LÉXICO -->
+    <div class="card">
+      <div class="card-head">
+        <div class="icon" style="background:rgba(0,229,255,.1)">🔤</div>
+        <span class="card-name" style="color:var(--cyan)">Léxico</span>
+        <span class="badge" id="bLex">—</span>
+      </div>
+      <div class="card-body">
+        <div id="lexErr" class="errs"></div>
+        <div id="lexTok" class="tok-grid"></div>
+      </div>
+    </div>
+
+    <!-- SINTÁCTICO -->
+    <div class="card">
+      <div class="card-head">
+        <div class="icon" style="background:rgba(124,58,237,.1)">🌲</div>
+        <span class="card-name" style="color:var(--purple)">Sintáctico</span>
+        <span class="badge" id="bSyn">—</span>
+      </div>
+      <div class="card-body">
+        <div id="synErr" class="errs"></div>
+        <div id="synOk"></div>
+        <div id="synSum" style="margin-top:.6rem"></div>
+      </div>
+    </div>
+
+    <!-- SEMÁNTICO -->
+    <div class="card">
+      <div class="card-head">
+        <div class="icon" style="background:rgba(16,185,129,.1)">🧠</div>
+        <span class="card-name" style="color:var(--green)">Semántico</span>
+        <span class="badge" id="bSem">—</span>
+      </div>
+      <div class="card-body">
+        <div id="semErr" class="errs"></div>
+        <div id="semOk"></div>
+        <div id="semTab" style="margin-top:.6rem"></div>
+      </div>
+    </div>
+
+    <!-- TAC -->
+    <div class="card">
+      <div class="card-head">
+        <div class="icon" style="background:rgba(255,107,53,.1)">⚙️</div>
+        <span class="card-name" style="color:var(--orange)">Cód. Intermedio</span>
+        <span class="badge" id="bTac">—</span>
+      </div>
+      <div class="card-body">
+        <p style="font-size:.62rem;color:var(--muted);font-family:'JetBrains Mono',monospace;margin-bottom:.45rem">SIN optimizar</p>
+        <div id="tacRaw" class="tac-list"></div>
+        <div class="div">── ⚡ Optimizado ──</div>
+        <div id="tacOpt" class="tac-list"></div>
+      </div>
+    </div>
+
+  </div><!-- /phases -->
+
+  <!-- TREE -->
+  <div class="tree-card">
+    <div class="tree-head">
+      <div class="icon" style="background:rgba(245,158,11,.1)">🌳</div>
+      <span class="card-name" style="color:var(--yellow)">Árbol Sintáctico (AST)</span>
+      <span style="margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:.65rem;color:var(--muted)">D3.js · Hover para detalles · Scroll para zoom</span>
+    </div>
+    <svg id="tree-svg"></svg>
+    <div class="legend">
+      <span class="leg"><span class="leg-dot" style="background:#7c3aed"></span>Program</span>
+      <span class="leg"><span class="leg-dot" style="background:#00e5ff"></span>Assignment</span>
+      <span class="leg"><span class="leg-dot" style="background:#10b981"></span>BinaryOp</span>
+      <span class="leg"><span class="leg-dot" style="background:#f59e0b"></span>Number</span>
+      <span class="leg"><span class="leg-dot" style="background:#ff6b35"></span>Identifier</span>
+      <span class="leg"><span class="leg-dot" style="background:#ec4899"></span>Convert</span>
+    </div>
+  </div>
+
+</div><!-- /out -->
+
+<!-- EMPTY STATE -->
+<div id="emptyState" class="empty">
+  <span class="empty-icon">🛸</span>
+  <p>Escribe código y presiona ⚡ Compilar</p>
+</div>
+
+<div id="tip"></div>
+
+<script>
+/* ─── EJEMPLOS ─── */
+const EXAMPLES = [
+`// Conversión básica
+days = 5
+seconds = convert(days)
+result = seconds`,
+
+`// Con expresión aritmética
+days = 2 + 3
+seconds = convert(days)
+result = seconds`,
+
+`// Constant folding
+days = 1 + 1
+seconds = convert(days)
+result = seconds`,
+
+`// Complejo: múltiples operaciones
+days = 3
+seconds = convert(days)
+result = seconds + 0`
+];
+
+function ex(i) { document.getElementById('src').value = EXAMPLES[i]; }
+ex(0); // default
+
+/* ─── COLORES DE NODOS ─── */
+const NC = {
+  Program:    '#7c3aed',
+  Assignment: '#00e5ff',
+  BinaryOp:   '#10b981',
+  Number:     '#f59e0b',
+  Identifier: '#ff6b35',
+  ConvertExpr:'#ec4899',
+};
+
+/* ─── COMPILAR ─── */
+async function compile() {
+  const src = document.getElementById('src').value.trim();
+  if (!src) return;
+  const btn = document.getElementById('btnC');
+  btn.textContent = '⏳ ...';
+  btn.disabled = true;
+  try {
+    const r = await fetch('http://localhost:8080/compile', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({source: src})
+    });
+    const d = await r.json();
+    render(d);
+  } catch(e) {
+    alert('No se pudo conectar al servidor Go.\n→ Ejecuta: go run main.go');
+  } finally {
+    btn.textContent = '⚡ Compilar';
+    btn.disabled = false;
+  }
+}
+
+function render(d) {
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('out').style.display = 'block';
+  renderLex(d.tokens, d.lexErrors);
+  renderSyn(d.ast, d.parseErrors);
+  renderSem(d.semanticErrors);
+  renderTAC(d.tac, d.tacOptimized);
+  renderTree(d.ast);
+}
+
+/* ─── LÉXICO ─── */
+function renderLex(toks, errs) {
+  document.getElementById('lexErr').innerHTML =
+    (errs||[]).map(e=>`<div class="err">⚠ ${e}</div>`).join('');
+  const vis = (toks||[]).filter(t=>t.type!=='EOF');
+  document.getElementById('bLex').textContent = vis.length + ' tokens';
+  document.getElementById('lexTok').innerHTML = vis.map(t=>`
+    <div class="chip t${t.type}">
+      <span class="v">${esc(t.value)}</span>
+      <span class="t">${t.type}<br>L${t.line}:${t.column}</span>
+    </div>`).join('');
+}
+
+/* ─── SINTÁCTICO ─── */
+function countN(n){
+  if(!n) return 0;
+  let c=1;
+  (n.children||[]).forEach(ch=>c+=countN(ch));
+  return c;
+}
+function renderSyn(ast, errs) {
+  document.getElementById('synErr').innerHTML =
+    (errs||[]).map(e=>`<div class="err">⚠ ${e}</div>`).join('');
+  document.getElementById('synOk').innerHTML =
+    (!errs||!errs.length) ? '<div class="ok">✓ Sintaxis correcta</div>' : '';
+  document.getElementById('bSyn').textContent = countN(ast) + ' nodos';
+  if (ast && ast.children) {
+    document.getElementById('synSum').innerHTML =
+      ast.children.map(ch=>`
+        <div class="syn-item">
+          ${ch.type}${ch.value&&ch.value!==ch.type
+            ?' <span style="color:var(--text)">→ '+esc(ch.value)+'</span>':''
+          }</div>`).join('');
+  }
+}
+
+/* ─── SEMÁNTICO ─── */
+function renderSem(errs) {
+  const has = errs && errs.length > 0;
+  document.getElementById('semErr').innerHTML =
+    (errs||[]).map(e=>`<div class="err">⚠ ${e}</div>`).join('');
+  document.getElementById('semOk').innerHTML =
+    !has ? '<div class="ok">✓ Variables y tipos correctos</div>' : '';
+  document.getElementById('bSem').textContent = has ? errs.length+' errores' : 'Sin errores';
+  document.getElementById('semTab').innerHTML = `
+    <table class="stab">
+      <thead><tr><th>Variable</th><th>Tipo</th><th>Ámbito</th></tr></thead>
+      <tbody>
+        <tr><td style="color:var(--cyan)">days</td><td style="color:var(--green)">float64</td><td style="color:var(--muted)">global</td></tr>
+        <tr><td style="color:var(--cyan)">seconds</td><td style="color:var(--green)">float64</td><td style="color:var(--muted)">global</td></tr>
+        <tr><td style="color:var(--cyan)">result</td><td style="color:var(--green)">float64</td><td style="color:var(--muted)">global</td></tr>
+      </tbody>
+    </table>`;
+}
+
+/* ─── TAC ─── */
+function tacRow(ins) {
+  const note = ins.note || '';
+  const cls  = note.includes('folding')||note.includes('prop') ? 'fold'
+             : note.includes('muerto') ? 'dead' : '';
+  const body = ins.op === '='
+    ? `<span class="tac-r">${ins.result}</span><span class="tac-eq">=</span><span class="tac-a">${ins.arg1}</span>`
+    : `<span class="tac-r">${ins.result}</span><span class="tac-eq">=</span><span class="tac-a">${ins.arg1}</span><span class="tac-op">${ins.op}</span><span class="tac-a">${ins.arg2}</span>`;
+  return `<div class="tac-row ${cls}">${body}${note?`<span class="tac-note">${note}</span>`:''}</div>`;
+}
+function renderTAC(raw, opt) {
+  document.getElementById('bTac').textContent = (raw||[]).length + ' instrucciones';
+  document.getElementById('tacRaw').innerHTML = (raw||[]).map(tacRow).join('') || noData();
+  document.getElementById('tacOpt').innerHTML = (opt||[]).map(tacRow).join('') || noData();
+}
+function noData(){return '<span style="color:var(--muted);font-family:monospace;font-size:.72rem">— vacío —</span>'}
+
+/* ─── ÁRBOL D3 ─────────────────────────────────────────────────
+   ALGORITMO:
+   1. d3.hierarchy recibe el AST crudo del JSON.
+      El accessor devuelve null para nodos hoja (children:[])
+      para que D3 los trate correctamente como hojas.
+   2. d3.tree().nodeSize([W,H]) calcula las coordenadas x,y.
+   3. Centramos manualmente calculando el extent de x.
+   4. Dibujamos links primero, nodos encima.
+─────────────────────────────────────────────────────────────── */
+function renderTree(astRaw) {
+  const svgEl = document.getElementById('tree-svg');
+  const svg   = d3.select('#tree-svg');
+  svg.selectAll('*').remove();
+  if (!astRaw) return;
+
+  const W = svgEl.clientWidth  || 1000;
+  const H = svgEl.clientHeight || 500;
+
+  /* ── 1. Jerarquía ── */
+  const root = d3.hierarchy(astRaw, d =>
+    (Array.isArray(d.children) && d.children.length > 0) ? d.children : null
+  );
+
+  /* ── 2. Layout ── */
+  const NODE_W = 115;  // espacio horizontal entre nodos vecinos
+  const NODE_H = 100;  // espacio vertical entre niveles
+  d3.tree().nodeSize([NODE_W, NODE_H])(root);
+
+  /* ── 3. Centering ── */
+  let minX = Infinity, maxX = -Infinity;
+  root.each(d => { if(d.x < minX) minX=d.x; if(d.x > maxX) maxX=d.x; });
+  const treeW = maxX - minX;
+  const ofsX  = W/2 - (minX + treeW/2);
+  const ofsY  = 55;
+
+  /* ── 4. SVG setup + zoom ── */
+  const g = svg.append('g').attr('transform', `translate(${ofsX},${ofsY})`);
+  svg.call(
+    d3.zoom().scaleExtent([.1, 6])
+      .on('zoom', e => g.attr('transform', e.transform))
+  );
+
+  /* ── 5. Links ── */
+  g.append('g').attr('class','links')
+    .selectAll('path')
+    .data(root.links())
+    .join('path')
+      .attr('fill','none')
+      .attr('stroke','#252d40')
+      .attr('stroke-width', 2)
+      .attr('d', d3.linkVertical().x(d=>d.x).y(d=>d.y));
+
+  /* ── 6. Nodes ── */
+  const nodeG = g.append('g').attr('class','nodes')
+    .selectAll('g')
+    .data(root.descendants())
+    .join('g')
+      .attr('transform', d=>`translate(${d.x},${d.y})`);
+
+  /* glow ring */
+  nodeG.append('circle')
+    .attr('r', 28)
+    .attr('fill','none')
+    .attr('stroke', d => NC[d.data.type]||'#666')
+    .attr('stroke-width', 1.5)
+    .attr('opacity', .28);
+
+  /* main circle */
+  nodeG.append('circle')
+    .attr('r', 22)
+    .attr('fill',   d => NC[d.data.type]||'#444')
+    .attr('stroke','#080a0f')
+    .attr('stroke-width', 2.5)
+    .style('cursor','pointer')
+    .on('mouseover', function(evt, d) {
+      d3.select(this).transition().attr('r', 27);
+      const tip = document.getElementById('tip');
+      const ch  = Array.isArray(d.data.children) ? d.data.children.length : 0;
+      tip.style.opacity = '1';
+      tip.style.left    = (evt.clientX + 16) + 'px';
+      tip.style.top     = (evt.clientY - 16) + 'px';
+      tip.innerHTML =
+        `<b style="color:var(--cyan)">${d.data.type}</b><br>` +
+        `valor: <b style="color:#fff">${d.data.value||'—'}</b>` +
+        (d.data.op ? `<br>op: <b style="color:var(--green)">${d.data.op}</b>` : '') +
+        `<br>línea: ${d.data.line||'—'} &nbsp; hijos: ${ch} &nbsp; prof: ${d.depth}`;
+    })
+    .on('mousemove', evt => {
+      const tip = document.getElementById('tip');
+      tip.style.left = (evt.clientX + 16) + 'px';
+      tip.style.top  = (evt.clientY - 16) + 'px';
+    })
+    .on('mouseout', function() {
+      d3.select(this).transition().attr('r', 22);
+      document.getElementById('tip').style.opacity = '0';
+    });
+
+  /* label map */
+  const LBL = {
+    Program:'Program', Assignment:'Assign', BinaryOp:'BinOp',
+    Number:'Number', Identifier:'Ident', ConvertExpr:'Convert'
+  };
+
+  /* line 1 — type */
+  nodeG.append('text')
+    .attr('text-anchor','middle').attr('dy','-0.25em')
+    .style('font-family',"'JetBrains Mono',monospace")
+    .style('font-size','9.5px').style('font-weight','700')
+    .style('fill','#fff').style('pointer-events','none')
+    .text(d => LBL[d.data.type] || d.data.type.slice(0,7));
+
+  /* line 2 — value */
+  nodeG.append('text')
+    .attr('text-anchor','middle').attr('dy','1.1em')
+    .style('font-family',"'JetBrains Mono',monospace")
+    .style('font-size','8.5px')
+    .style('fill','rgba(255,255,255,.75)').style('pointer-events','none')
+    .text(d => {
+      const v = d.data.value || '';
+      return v.length > 8 ? v.slice(0,8)+'…' : v;
+    });
+
+  /* depth indicator */
+  nodeG.append('text')
+    .attr('text-anchor','middle').attr('dy','40px')
+    .style('font-family',"'JetBrains Mono',monospace")
+    .style('font-size','7px').style('fill','#2e3a50')
+    .style('pointer-events','none')
+    .text(d => `d:${d.depth}`);
+}
+
+/* ─── UTILS ─── */
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey||e.metaKey) && e.key==='Enter') compile();
+});
+</script>
+</body>
+</html>
